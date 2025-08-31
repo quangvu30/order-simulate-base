@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trading WebSocket Client</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+        background-color: #1a1a1a;
+        color: #ffffff;
+      }
+      .container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .panel {
+        background-color: #2d2d2d;
+        padding: 20px;
+        border-radius: 8px;
+        border: 1px solid #444;
+      }
+      .status {
+        padding: 10px;
+        border-radius: 4px;
+        margin-bottom: 10px;
+        font-weight: bold;
+      }
+      .connected {
+        background-color: #2d5a2d;
+      }
+      .disconnected {
+        background-color: #5a2d2d;
+      }
+      .price-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px;
+        margin: 5px 0;
+        background-color: #3a3a3a;
+        border-radius: 4px;
+        border-left: 4px solid #4caf50;
+      }
+      .price-up {
+        border-left-color: #4caf50;
+      }
+      .price-down {
+        border-left-color: #f44336;
+      }
+      .symbol {
+        font-weight: bold;
+        font-size: 1.1em;
+      }
+      .price {
+        font-size: 1.2em;
+        color: #4caf50;
+      }
+      .volume {
+        font-size: 0.9em;
+        color: #888;
+      }
+      .timestamp {
+        font-size: 0.8em;
+        color: #666;
+      }
+      button {
+        background-color: #4caf50;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 4px;
+        cursor: pointer;
+        margin: 5px;
+      }
+      button:hover {
+        background-color: #45a049;
+      }
+      button:disabled {
+        background-color: #666;
+        cursor: not-allowed;
+      }
+      .log {
+        background-color: #1a1a1a;
+        border: 1px solid #444;
+        padding: 10px;
+        height: 300px;
+        overflow-y: auto;
+        font-family: monospace;
+        font-size: 0.9em;
+      }
+      input {
+        background-color: #3a3a3a;
+        color: white;
+        border: 1px solid #666;
+        padding: 8px;
+        border-radius: 4px;
+        margin: 5px;
+      }
+      .order-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px;
+        margin: 5px 0;
+        background-color: #3a3a3a;
+        border-radius: 4px;
+        border-left: 4px solid #4caf50;
+      }
+      .order-buy {
+        border-left-color: #4caf50;
+      }
+      .order-sell {
+        border-left-color: #f44336;
+      }
+      .order-filled {
+        background-color: #2d5a2d;
+      }
+      .order-pending {
+        background-color: #5a5a2d;
+      }
+      .order-cancelled {
+        background-color: #5a2d2d;
+      }
+      .pnl-positive {
+        color: #4caf50;
+        font-weight: bold;
+      }
+      .pnl-negative {
+        color: #f44336;
+        font-weight: bold;
+      }
+      .pnl-neutral {
+        color: #ffffff;
+      }
+      .order-details {
+        font-size: 0.9em;
+        color: #ccc;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🚀 Trading System - Real-time Price & Order Monitor</h1>
+
+    <div class="container">
+      <div class="panel">
+        <h2>📡 WebSocket Connection</h2>
+        <div id="status" class="status disconnected">Disconnected</div>
+
+        <div>
+          <label>Server URL:</label>
+          <input
+            type="text"
+            id="serverUrl"
+            value="ws://localhost:8080/ws?user_id=testuser"
+            style="width: 100%"
+          />
+        </div>
+
+        <button id="connectBtn" onclick="connect()">Connect</button>
+        <button id="disconnectBtn" onclick="disconnect()" disabled>
+          Disconnect
+        </button>
+
+        <h3>📊 Subscribe to Channels</h3>
+        <button onclick="subscribe('tickers')">All Tickers</button>
+        <button onclick="subscribe('market_BTCUSDT')">BTC/USDT</button>
+        <button onclick="subscribe('market_ETHUSDT')">ETH/USDT</button>
+        <button onclick="subscribe('price_updates')">Price Updates</button>
+      </div>
+
+      <div class="panel">
+        <h2>💰 Live Prices</h2>
+        <div id="prices"></div>
+      </div>
+    </div>
+
+    <div class="container" style="margin-top: 20px">
+      <div class="panel">
+        <h2>👤 User Management</h2>
+        <div
+          style="
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+          "
+        >
+          <div>
+            <h3>Create User</h3>
+            <div>
+              <label>Username:</label>
+              <input
+                type="text"
+                id="newUsername"
+                placeholder="Enter username"
+                style="
+                  width: 100%;
+                  margin-bottom: 5px;
+                  padding: 5px;
+                  background-color: #3a3a3a;
+                  color: white;
+                  border: 1px solid #666;
+                  border-radius: 4px;
+                "
+              />
+            </div>
+            <div>
+              <label>Email:</label>
+              <input
+                type="email"
+                id="newUserEmail"
+                placeholder="Enter email"
+                style="
+                  width: 100%;
+                  margin-bottom: 10px;
+                  padding: 5px;
+                  background-color: #3a3a3a;
+                  color: white;
+                  border: 1px solid #666;
+                  border-radius: 4px;
+                "
+              />
+            </div>
+            <button
+              onclick="createUser()"
+              style="
+                width: 100%;
+                padding: 8px;
+                background-color: #4caf50;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                font-weight: bold;
+              "
+            >
+              Create User
+            </button>
+          </div>
+
+          <div>
+            <h3>Current User</h3>
+            <div
+              id="currentUserInfo"
+              style="
+                padding: 10px;
+                background-color: #3a3a3a;
+                border-radius: 4px;
+                margin-bottom: 10px;
+                min-height: 80px;
+              "
+            >
+              <div style="margin-bottom: 5px">
+                <strong>User ID:</strong>
+                <span
+                  id="displayUserId"
+                  style="word-break: break-all; font-size: 0.9em"
+                  >Not selected</span
+                >
+              </div>
+              <div style="margin-bottom: 5px">
+                <strong>Username:</strong> <span id="displayUsername">-</span>
+              </div>
+              <div>
+                <strong>Email:</strong> <span id="displayUserEmail">-</span>
+              </div>
+            </div>
+            <button
+              onclick="loadUserInfo()"
+              style="
+                width: 100%;
+                padding: 8px;
+                background-color: #4caf50;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+              "
+            >
+              Load User Info
+            </button>
+          </div>
+        </div>
+
+        <div
+          style="
+            border-top: 1px solid #666;
+            padding-top: 15px;
+            margin-bottom: 20px;
+          "
+        >
+          <h3>Balance Management</h3>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: 1fr 1fr 1fr auto;
+              gap: 10px;
+              align-items: end;
+              margin-bottom: 10px;
+            "
+          >
+            <div>
+              <label>Asset:</label>
+              <select
+                id="balanceAsset"
+                style="
+                  width: 100%;
+                  background-color: #3a3a3a;
+                  color: white;
+                  border: 1px solid #666;
+                  padding: 5px;
+                "
+              >
+                <option value="USDT">USDT</option>
+                <option value="BTC">BTC</option>
+                <option value="ETH">ETH</option>
+                <option value="ADA">ADA</option>
+              </select>
+            </div>
+            <div>
+              <label>Amount:</label>
+              <input
+                type="number"
+                id="balanceAmount"
+                placeholder="Amount"
+                style="
+                  width: 100%;
+                  padding: 5px;
+                  background-color: #3a3a3a;
+                  color: white;
+                  border: 1px solid #666;
+                  border-radius: 4px;
+                "
+                step="0.00000001"
+              />
+            </div>
+            <div>
+              <label>Operation:</label>
+              <select
+                id="balanceOperation"
+                style="
+                  width: 100%;
+                  background-color: #3a3a3a;
+                  color: white;
+                  border: 1px solid #666;
+                  padding: 5px;
+                "
+              >
+                <option value="add">Add</option>
+                <option value="set">Set</option>
+                <option value="subtract">Subtract</option>
+              </select>
+            </div>
+            <button
+              onclick="updateUserBalance()"
+              style="
+                padding: 8px 12px;
+                background-color: #2196f3;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                height: 32px;
+              "
+            >
+              Update Balance
+            </button>
+          </div>
+          <div
+            id="userBalances"
+            style="padding: 10px; background-color: #2a2a2a; border-radius: 4px"
+          >
+            <strong>Balances:</strong>
+            <span style="color: #888">Load user info to see balances</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>📋 Order Monitor</h2>
+        <div>
+          <label>User ID:</label>
+          <input
+            type="text"
+            id="userId"
+            value="testuser"
+            placeholder="Enter user ID"
+            style="width: 200px"
+          />
+          <button onclick="subscribeToOrderMonitor()">
+            Subscribe to Orders
+          </button>
+          <button onclick="fetchOrderMonitor()">Fetch Orders</button>
+        </div>
+        <div style="margin-top: 10px">
+          <label>Filter:</label>
+          <select
+            id="orderStatus"
+            style="
+              background-color: #3a3a3a;
+              color: white;
+              border: 1px solid #666;
+              padding: 5px;
+            "
+          >
+            <option value="all">All Orders</option>
+            <option value="active">Active Orders</option>
+            <option value="filled">Filled Orders</option>
+            <option value="pending">Pending Orders</option>
+          </select>
+        </div>
+        <div
+          id="orderSummary"
+          style="
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #3a3a3a;
+            border-radius: 4px;
+          "
+        ></div>
+        <div id="orders" style="margin-top: 10px"></div>
+      </div>
+
+      <div class="panel">
+        <h2>📈 P&L Monitor</h2>
+        <div
+          id="pnlSummary"
+          style="
+            padding: 10px;
+            background-color: #3a3a3a;
+            border-radius: 4px;
+            margin-bottom: 10px;
+          "
+        ></div>
+        <div id="pnlUpdates"></div>
+      </div>
+    </div>
+
+    <div class="container" style="margin-top: 20px">
+      <div class="panel">
+        <h2>📝 Quick Order Creation</h2>
+        <div
+          style="
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr auto;
+            gap: 10px;
+            align-items: end;
+            margin-bottom: 15px;
+          "
+        >
+          <div>
+            <label>Symbol:</label>
+            <input
+              type="text"
+              id="orderSymbol"
+              list="symbolSuggestions"
+              placeholder="e.g. BTCUSDT"
+              value="BTCUSDT"
+              style="
+                width: 100%;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                padding: 5px;
+                border-radius: 4px;
+              "
+            />
+            <datalist id="symbolSuggestions">
+              <option value="BTCUSDT"></option>
+              <option value="ETHUSDT"></option>
+              <option value="ADAUSDT"></option>
+              <option value="BNBUSDT"></option>
+              <option value="SOLUSDT"></option>
+              <option value="XRPUSDT"></option>
+              <option value="DOGEUSDT"></option>
+              <option value="AVAXUSDT"></option>
+              <option value="LINKUSDT"></option>
+              <option value="MATICUSDT"></option>
+            </datalist>
+          </div>
+          <div>
+            <label>Side:</label>
+            <select
+              id="orderSide"
+              style="
+                width: 100%;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                padding: 5px;
+              "
+            >
+              <option value="buy">Buy</option>
+              <option value="sell">Sell</option>
+            </select>
+          </div>
+          <div>
+            <label>Type:</label>
+            <select
+              id="orderType"
+              style="
+                width: 100%;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                padding: 5px;
+              "
+            >
+              <option value="market">Market</option>
+              <option value="limit">Limit</option>
+            </select>
+          </div>
+          <div>
+            <label>Quantity:</label>
+            <input
+              type="number"
+              id="orderQuantity"
+              placeholder="0.01"
+              style="
+                width: 100%;
+                padding: 5px;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                border-radius: 4px;
+              "
+              step="0.00000001"
+            />
+          </div>
+          <button
+            onclick="createQuickOrder()"
+            style="
+              height: 32px;
+              padding: 8px 12px;
+              background-color: #ff9800;
+              color: white;
+              border: none;
+              border-radius: 4px;
+              cursor: pointer;
+              font-weight: bold;
+            "
+          >
+            Create Order
+          </button>
+        </div>
+
+        <div
+          style="
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+          "
+        >
+          <div>
+            <label>Price (Limit only):</label>
+            <input
+              type="number"
+              id="orderPrice"
+              placeholder="Current market price"
+              style="
+                width: 100%;
+                padding: 5px;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                border-radius: 4px;
+              "
+              step="0.01"
+            />
+          </div>
+          <div>
+            <label>Leverage:</label>
+            <select
+              id="orderLeverage"
+              style="
+                width: 100%;
+                padding: 5px;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                border-radius: 4px;
+              "
+            >
+              <option value="1">1x (Spot)</option>
+              <option value="2">2x</option>
+              <option value="3">3x</option>
+              <option value="5">5x</option>
+              <option value="10">10x</option>
+              <option value="20">20x</option>
+              <option value="50">50x</option>
+              <option value="100">100x</option>
+            </select>
+          </div>
+          <div>
+            <label>Take Profit:</label>
+            <input
+              type="number"
+              id="orderTakeProfit"
+              placeholder="Optional"
+              style="
+                width: 100%;
+                padding: 5px;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                border-radius: 4px;
+              "
+              step="0.01"
+            />
+          </div>
+          <div>
+            <label>Stop Loss:</label>
+            <input
+              type="number"
+              id="orderStopLoss"
+              placeholder="Optional"
+              style="
+                width: 100%;
+                padding: 5px;
+                background-color: #3a3a3a;
+                color: white;
+                border: 1px solid #666;
+                border-radius: 4px;
+              "
+              step="0.01"
+            />
+          </div>
+        </div>
+
+        <div
+          style="
+            padding: 10px;
+            background-color: #2a2a2a;
+            border-radius: 4px;
+            font-size: 0.9em;
+          "
+        >
+          <strong>Note:</strong> Orders will be created for the current user.
+          Make sure you have sufficient balance.
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top: 20px">
+      <h2>📝 Message Log</h2>
+      <div id="log" class="log"></div>
+      <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <script>
+      let ws = null;
+      let prices = {};
+
+      function log(message) {
+        const logElement = document.getElementById("log");
+        const timestamp = new Date().toLocaleTimeString();
+        logElement.innerHTML += `<div>[${timestamp}] ${message}</div>`;
+        logElement.scrollTop = logElement.scrollHeight;
+      }
+
+      function updateStatus(connected) {
+        const statusElement = document.getElementById("status");
+        const connectBtn = document.getElementById("connectBtn");
+        const disconnectBtn = document.getElementById("disconnectBtn");
+
+        if (connected) {
+          statusElement.textContent = "Connected ✅";
+          statusElement.className = "status connected";
+          connectBtn.disabled = true;
+          disconnectBtn.disabled = false;
+        } else {
+          statusElement.textContent = "Disconnected ❌";
+          statusElement.className = "status disconnected";
+          connectBtn.disabled = false;
+          disconnectBtn.disabled = true;
+        }
+      }
+
+      function connect() {
+        const serverUrl = document.getElementById("serverUrl").value;
+
+        try {
+          ws = new WebSocket(serverUrl);
+
+          ws.onopen = function (event) {
+            log("🔗 Connected to WebSocket server");
+            updateStatus(true);
+          };
+
+          ws.onmessage = function (event) {
+            try {
+              // Handle multiple JSON messages in a single WebSocket frame
+              const messages = parseMultipleJsonMessages(event.data);
+
+              for (const data of messages) {
+                log(`📨 Received: ${JSON.stringify(data, null, 2)}`);
+
+                if (data.type === "market_data") {
+                  // Check if it's an order monitor update
+                  if (
+                    data.channel &&
+                    data.channel.startsWith("order_monitor_") &&
+                    data.data &&
+                    data.data.update_type
+                  ) {
+                    log(
+                      `🔍 Detected order monitor update on channel: ${data.channel}`
+                    );
+                    // Handle order monitor updates
+                    handleOrderMonitorUpdate(data.data);
+                  } else {
+                    // Handle regular price updates
+                    updatePrice(data);
+                  }
+                } else if (data.type === "order_update") {
+                  updatePrice(data);
+                } else if (data.update_type && data.order_id) {
+                  // Handle direct order monitor updates (fallback)
+                  handleOrderMonitorUpdate(data);
+                }
+              }
+            } catch (e) {
+              log(`❌ Error parsing message: ${e.message}`);
+              log(`Raw message: ${event.data}`);
+            }
+          };
+
+          ws.onclose = function (event) {
+            log("🔌 WebSocket connection closed");
+            updateStatus(false);
+          };
+
+          ws.onerror = function (error) {
+            log(`❌ WebSocket error: ${error}`);
+            updateStatus(false);
+          };
+        } catch (e) {
+          log(`❌ Connection error: ${e.message}`);
+        }
+      }
+
+      function disconnect() {
+        if (ws) {
+          ws.close();
+          ws = null;
+        }
+      }
+
+      function subscribe(channel) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          log("❌ Not connected to WebSocket");
+          return;
+        }
+
+        const message = {
+          type: "subscribe",
+          channel: channel,
+        };
+
+        ws.send(JSON.stringify(message));
+        log(`📡 Subscribed to channel: ${channel}`);
+      }
+
+      function updatePrice(data) {
+        if (data.data && (data.data.symbol || data.data.price)) {
+          const symbol = data.data.symbol || "Unknown";
+          const price = data.data.price || data.data.last_price || 0;
+          const volume = data.data.volume || data.data.volume_24h || 0;
+
+          const oldPrice = prices[symbol]?.price || 0;
+          const direction =
+            price > oldPrice ? "up" : price < oldPrice ? "down" : "same";
+
+          prices[symbol] = {
+            price: price,
+            volume: volume,
+            timestamp: new Date().toLocaleTimeString(),
+            direction: direction,
+          };
+
+          renderPrices();
+        }
+      }
+
+      function renderPrices() {
+        const pricesElement = document.getElementById("prices");
+        let html = "";
+
+        for (const [symbol, data] of Object.entries(prices)) {
+          const directionClass =
+            data.direction === "up"
+              ? "price-up"
+              : data.direction === "down"
+              ? "price-down"
+              : "";
+
+          html += `
+                    <div class="price-item ${directionClass}">
+                        <div>
+                            <div class="symbol">${symbol}</div>
+                            <div class="timestamp">${data.timestamp}</div>
+                        </div>
+                        <div>
+                            <div class="price">$${parseFloat(
+                              data.price
+                            ).toLocaleString()}</div>
+                            <div class="volume">Vol: ${parseFloat(
+                              data.volume
+                            ).toFixed(4)}</div>
+                        </div>
+                    </div>
+                `;
+        }
+
+        pricesElement.innerHTML =
+          html || '<div style="color: #888;">No price data yet...</div>';
+      }
+
+      function clearLog() {
+        document.getElementById("log").innerHTML = "";
+      }
+
+      // Parse multiple JSON messages that might be concatenated or newline-separated
+      function parseMultipleJsonMessages(rawData) {
+        const messages = [];
+
+        // First, try splitting by newlines (server batches messages with \n)
+        const lines = rawData.split("\n").filter((line) => line.trim() !== "");
+
+        if (lines.length > 1) {
+          // Multiple newline-separated messages
+          for (const line of lines) {
+            try {
+              const parsedMessage = JSON.parse(line.trim());
+              messages.push(parsedMessage);
+            } catch (e) {
+              console.error("Failed to parse newline-separated JSON:", line, e);
+            }
+          }
+          return messages;
+        }
+
+        // If no newlines, try parsing concatenated JSON objects
+        let startIndex = 0;
+        let braceCount = 0;
+        let inString = false;
+        let escapeNext = false;
+
+        for (let i = 0; i < rawData.length; i++) {
+          const char = rawData[i];
+
+          if (escapeNext) {
+            escapeNext = false;
+            continue;
+          }
+
+          if (char === "\\") {
+            escapeNext = true;
+            continue;
+          }
+
+          if (char === '"' && !escapeNext) {
+            inString = !inString;
+            continue;
+          }
+
+          if (!inString) {
+            if (char === "{") {
+              braceCount++;
+            } else if (char === "}") {
+              braceCount--;
+
+              // Complete JSON object found
+              if (braceCount === 0) {
+                const jsonStr = rawData.substring(startIndex, i + 1);
+                try {
+                  const parsedMessage = JSON.parse(jsonStr);
+                  messages.push(parsedMessage);
+                } catch (e) {
+                  console.error(
+                    "Failed to parse concatenated JSON:",
+                    jsonStr,
+                    e
+                  );
+                }
+                startIndex = i + 1;
+              }
+            }
+          }
+        }
+
+        // If no complete messages found, try parsing the entire string as one JSON
+        if (messages.length === 0) {
+          try {
+            const singleMessage = JSON.parse(rawData);
+            messages.push(singleMessage);
+          } catch (e) {
+            console.error("Failed to parse single JSON message:", rawData, e);
+            throw e;
+          }
+        }
+
+        return messages;
+      }
+
+      // Order Monitor Functions
+      function subscribeToOrderMonitor() {
+        const userId = document.getElementById("userId").value;
+        if (!userId) {
+          alert("Please enter a user ID");
+          return;
+        }
+        const channel = `order_monitor_${userId}`;
+        subscribe(channel);
+        log(`📋 Subscribed to order monitor for user: ${userId}`);
+      }
+
+      function fetchOrderMonitor() {
+        const userId = document.getElementById("userId").value;
+        const status = document.getElementById("orderStatus").value;
+
+        if (!userId) {
+          alert("Please enter a user ID");
+          return;
+        }
+
+        const apiUrl = `http://localhost:8080/api/v1/orders/monitor?user_id=${userId}&status=${status}`;
+
+        fetch(apiUrl)
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.data) {
+              displayOrderMonitor(data.data);
+              log(
+                `📋 Fetched order monitor for ${userId}: ${data.data.total_orders} orders`
+              );
+            } else {
+              log(
+                `❌ Failed to fetch order monitor: ${
+                  data.error || "Unknown error"
+                }`
+              );
+            }
+          })
+          .catch((error) => {
+            log(`❌ Error fetching order monitor: ${error.message}`);
+          });
+      }
+
+      function displayOrderMonitor(data) {
+        const summaryElement = document.getElementById("orderSummary");
+        const ordersElement = document.getElementById("orders");
+        const pnlSummaryElement = document.getElementById("pnlSummary");
+
+        // Display summary
+        summaryElement.innerHTML = `
+          <div style="display: flex; justify-content: space-between;">
+            <span><strong>Total Orders:</strong> ${data.total_orders}</span>
+            <span><strong>Active Orders:</strong> ${data.active_orders}</span>
+            <span><strong>Total P&L:</strong> <span class="${getPnLClass(
+              data.total_pnl
+            )}">${formatPnL(data.total_pnl)}</span></span>
+          </div>
+          <div style="margin-top: 5px; font-size: 0.9em; color: #ccc;">
+            Last Updated: ${new Date(data.timestamp).toLocaleString()}
+          </div>
+        `;
+
+        // Display P&L summary
+        pnlSummaryElement.innerHTML = `
+          <div style="text-align: center;">
+            <h3 style="margin: 0;">Total P&L</h3>
+            <div style="font-size: 2em; margin: 10px 0;" class="${getPnLClass(
+              data.total_pnl
+            )}">
+              ${formatPnL(data.total_pnl)}
+            </div>
+          </div>
+        `;
+
+        // Display orders
+        let html = "";
+        if (data.orders && data.orders.length > 0) {
+          data.orders.forEach((order) => {
+            html += createOrderElement(order);
+          });
+        } else {
+          html =
+            '<div style="color: #888; text-align: center; padding: 20px;">No orders found</div>';
+        }
+        ordersElement.innerHTML = html;
+      }
+
+      function createOrderElement(order) {
+        const pnlTotal = order.unrealized_pnl + order.realized_pnl;
+        return `
+          <div class="order-item order-${order.side} order-${order.status}">
+            <div>
+              <div style="font-weight: bold;">${
+                order.symbol
+              } - ${order.side.toUpperCase()}</div>
+              <div class="order-details">
+                ${order.type} | Qty: ${order.quantity} | Price: $${order.price}
+                ${order.leverage > 1 ? `| ${order.leverage}x Leverage` : ""}
+                ${order.take_profit > 0 ? `| TP: $${order.take_profit}` : ""}
+                ${order.stop_loss > 0 ? `| SL: $${order.stop_loss}` : ""}
+              </div>
+              <div class="order-details">
+                Filled: ${order.filled_qty} | Remaining: ${order.remaining_qty}
+                ${
+                  order.avg_fill_price > 0
+                    ? `| Avg: $${order.avg_fill_price}`
+                    : ""
+                }
+              </div>
+            </div>
+            <div style="text-align: right;">
+              <div style="font-weight: bold; text-transform: uppercase;">${
+                order.status
+              }</div>
+              ${
+                order.current_price > 0
+                  ? `<div class="order-details">Current: $${order.current_price}</div>`
+                  : ""
+              }
+              ${
+                order.liquidation_price > 0
+                  ? `<div class="order-details" style="color: #ff5722;">Liq: $${order.liquidation_price}</div>`
+                  : ""
+              }
+              <div class="${getPnLClass(pnlTotal)}">
+                P&L: ${formatPnL(pnlTotal)}
+                ${
+                  order.pnl_percentage
+                    ? ` (${order.pnl_percentage.toFixed(2)}%)`
+                    : ""
+                }
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function handleOrderMonitorUpdate(data) {
+        log(
+          `📋 Order monitor update: ${data.update_type} for order ${data.order_id}`
+        );
+
+        // Update the specific order in the display in real-time
+        updateOrderInDisplay(data.order);
+
+        // Show P&L update in the P&L updates section
+        if (data.update_type === "pnl") {
+          displayPnLUpdate(data.order);
+        }
+
+        // Update summary if needed
+        updateOrderSummary();
+      }
+
+      function updateOrderInDisplay(order) {
+        const ordersElement = document.getElementById("orders");
+        const orderElements = ordersElement.querySelectorAll(".order-item");
+
+        // Find the specific order element and update it
+        for (const orderElement of orderElements) {
+          if (orderElement.innerHTML.includes(order.id)) {
+            // Replace the entire order element with updated data
+            const newOrderHTML = createOrderElement(order);
+            orderElement.outerHTML = newOrderHTML;
+
+            log(`🔄 Updated order ${order.id} in display`);
+            return;
+          }
+        }
+
+        // If order not found in display, it might be a new order, refresh the display
+        log(`📋 Order ${order.id} not found in display, refreshing...`);
+        fetchOrderMonitor();
+      }
+
+      function updateOrderSummary() {
+        // Get all currently displayed orders and recalculate summary
+        const orderElements = document.querySelectorAll(".order-item");
+        let totalPnL = 0;
+        let activeCount = 0;
+
+        orderElements.forEach((element) => {
+          const pnlElement = element.querySelector('[class*="pnl-"]');
+          if (pnlElement) {
+            const pnlText = pnlElement.textContent.replace(/[P&L:$+,]/g, "");
+            const pnl = parseFloat(pnlText) || 0;
+            totalPnL += pnl;
+          }
+
+          if (
+            element.innerHTML.includes("PENDING") ||
+            element.innerHTML.includes("PARTIAL")
+          ) {
+            activeCount++;
+          }
+        });
+
+        // Update summary display
+        const summaryElement = document.getElementById("orderSummary");
+        if (summaryElement && orderElements.length > 0) {
+          const existingSummary = summaryElement.innerHTML;
+          const updatedSummary = existingSummary.replace(
+            /Total P&L:<\/strong> <span class="[^"]*">[^<]*<\/span>/,
+            `Total P&L:</strong> <span class="${getPnLClass(
+              totalPnL
+            )}">${formatPnL(totalPnL)}</span>`
+          );
+          summaryElement.innerHTML = updatedSummary;
+        }
+
+        // Update P&L summary
+        const pnlSummaryElement = document.getElementById("pnlSummary");
+        if (pnlSummaryElement) {
+          pnlSummaryElement.innerHTML = `
+            <div style="text-align: center;">
+              <h3 style="margin: 0;">Total P&L</h3>
+              <div style="font-size: 2em; margin: 10px 0;" class="${getPnLClass(
+                totalPnL
+              )}">
+                ${formatPnL(totalPnL)}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      function displayPnLUpdate(order) {
+        const pnlUpdatesElement = document.getElementById("pnlUpdates");
+        const pnlTotal = order.unrealized_pnl + order.realized_pnl;
+
+        const updateElement = document.createElement("div");
+        updateElement.className = "price-item";
+        updateElement.innerHTML = `
+          <div>
+            <div style="font-weight: bold;">${
+              order.symbol
+            } - ${order.side.toUpperCase()}</div>
+            <div style="font-size: 0.9em; color: #ccc;">
+              ${new Date().toLocaleTimeString()}
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <div class="${getPnLClass(pnlTotal)}">${formatPnL(pnlTotal)}</div>
+            <div style="font-size: 0.9em; color: #ccc;">
+              Current: $${order.current_price}
+            </div>
+          </div>
+        `;
+
+        // Add to top of updates
+        pnlUpdatesElement.insertBefore(
+          updateElement,
+          pnlUpdatesElement.firstChild
+        );
+
+        // Keep only last 10 updates
+        while (pnlUpdatesElement.children.length > 10) {
+          pnlUpdatesElement.removeChild(pnlUpdatesElement.lastChild);
+        }
+      }
+
+      function getPnLClass(pnl) {
+        if (pnl > 0) return "pnl-positive";
+        if (pnl < 0) return "pnl-negative";
+        return "pnl-neutral";
+      }
+
+      function formatPnL(pnl) {
+        return `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`;
+      }
+
+      // User Management Functions
+      let currentUser = null;
+
+      function createUser() {
+        const username = document.getElementById("newUsername").value.trim();
+        const email = document.getElementById("newUserEmail").value.trim();
+
+        if (!username || !email) {
+          alert("Please enter both username and email");
+          return;
+        }
+
+        const userData = {
+          username: username,
+          email: email,
+        };
+
+        fetch("http://localhost:8080/api/v1/users", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(userData),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.data) {
+              log(
+                `👤 User created successfully: ${data.data.username} (ID: ${data.data.id})`
+              );
+
+              // Set as current user
+              currentUser = data.data;
+              updateUserDisplay();
+              autoFillUserId(data.data.id);
+
+              // Clear form
+              document.getElementById("newUsername").value = "";
+              document.getElementById("newUserEmail").value = "";
+
+              // Add initial balances
+              addInitialBalances(data.data.id);
+            } else {
+              log(`❌ Failed to create user: ${data.error || "Unknown error"}`);
+              alert(`Failed to create user: ${data.error || "Unknown error"}`);
+            }
+          })
+          .catch((error) => {
+            log(`❌ Error creating user: ${error.message}`);
+            alert(`Error creating user: ${error.message}`);
+          });
+      }
+
+      function loadUserInfo() {
+        const userId = document.getElementById("userId").value.trim();
+
+        if (!userId) {
+          alert("Please enter a user ID");
+          return;
+        }
+
+        // Try to load by ID first, then by username
+        loadUserById(userId)
+          .catch(() => {
+            return loadUserByUsername(userId);
+          })
+          .then((user) => {
+            if (user) {
+              currentUser = user;
+              updateUserDisplay();
+              loadUserBalances(user.id);
+              log(`👤 Loaded user: ${user.username} (ID: ${user.id})`);
+            }
+          })
+          .catch((error) => {
+            log(`❌ Failed to load user: ${error.message}`);
+            alert(`User not found: ${userId}`);
+          });
+      }
+
+      function loadUserById(userId) {
+        return fetch(`http://localhost:8080/api/v1/users/${userId}`)
+          .then((response) => {
+            if (!response.ok) throw new Error("User not found");
+            return response.json();
+          })
+          .then((data) => data.data);
+      }
+
+      function loadUserByUsername(username) {
+        return fetch(`http://localhost:8080/api/v1/users/username/${username}`)
+          .then((response) => {
+            if (!response.ok) throw new Error("User not found");
+            return response.json();
+          })
+          .then((data) => data.data);
+      }
+
+      function updateUserDisplay() {
+        if (currentUser) {
+          document.getElementById("displayUserId").textContent = currentUser.id;
+          document.getElementById("displayUsername").textContent =
+            currentUser.username;
+          document.getElementById("displayUserEmail").textContent =
+            currentUser.email;
+        }
+      }
+
+      function autoFillUserId(userId) {
+        // Auto-fill all user ID inputs
+        document.getElementById("userId").value = userId;
+
+        // Update WebSocket URL
+        const serverUrlInput = document.getElementById("serverUrl");
+        const currentUrl = serverUrlInput.value;
+        const newUrl = currentUrl.replace(/user_id=[^&]*/, `user_id=${userId}`);
+        serverUrlInput.value = newUrl;
+
+        log(`🔄 Auto-filled user ID: ${userId}`);
+      }
+
+      function updateUserBalance() {
+        if (!currentUser) {
+          alert("Please load a user first");
+          return;
+        }
+
+        const asset = document.getElementById("balanceAsset").value;
+        const amount = parseFloat(
+          document.getElementById("balanceAmount").value
+        );
+        const operation = document.getElementById("balanceOperation").value;
+
+        if (isNaN(amount) || amount <= 0) {
+          alert("Please enter a valid amount");
+          return;
+        }
+
+        let finalAmount = amount;
+        if (operation === "subtract") {
+          finalAmount = -amount;
+        } else if (operation === "set") {
+          // For set operation, we need to calculate the difference
+          const currentBalance = currentUser.balances
+            ? currentUser.balances[asset] || 0
+            : 0;
+          finalAmount = amount - currentBalance;
+        }
+
+        const balanceData = {
+          asset: asset,
+          amount: finalAmount,
+        };
+
+        fetch(`http://localhost:8080/api/v1/users/${currentUser.id}/balance`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(balanceData),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.message) {
+              log(`💰 Balance updated: ${operation} ${amount} ${asset}`);
+              loadUserBalances(currentUser.id);
+              document.getElementById("balanceAmount").value = "";
+            } else {
+              log(
+                `❌ Failed to update balance: ${data.error || "Unknown error"}`
+              );
+              alert(
+                `Failed to update balance: ${data.error || "Unknown error"}`
+              );
+            }
+          })
+          .catch((error) => {
+            log(`❌ Error updating balance: ${error.message}`);
+            alert(`Error updating balance: ${error.message}`);
+          });
+      }
+
+      function loadUserBalances(userId) {
+        fetch(`http://localhost:8080/api/v1/users/${userId}/balances`)
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.data) {
+              displayUserBalances(data.data);
+              // Update current user balances
+              if (currentUser) {
+                currentUser.balances = data.data;
+              }
+            }
+          })
+          .catch((error) => {
+            log(`❌ Error loading balances: ${error.message}`);
+          });
+      }
+
+      function displayUserBalances(balances) {
+        const balancesElement = document.getElementById("userBalances");
+
+        if (!balances || Object.keys(balances).length === 0) {
+          balancesElement.innerHTML =
+            '<strong>Balances:</strong> <span style="color: #888;">No balances found</span>';
+          return;
+        }
+
+        let html = "<strong>Balances:</strong><br/>";
+        for (const [asset, amount] of Object.entries(balances)) {
+          const color = amount > 0 ? "#4caf50" : "#888";
+          html += `<span style="color: ${color}; margin-right: 15px;">${asset}: ${amount.toFixed(
+            8
+          )}</span>`;
+        }
+
+        balancesElement.innerHTML = html;
+      }
+
+      function addInitialBalances(userId) {
+        const initialBalances = [
+          { asset: "USDT", amount: 10000 },
+          { asset: "BTC", amount: 0.1 },
+          { asset: "ETH", amount: 1.0 },
+        ];
+
+        initialBalances.forEach((balance) => {
+          fetch(`http://localhost:8080/api/v1/users/${userId}/balance`, {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(balance),
+          })
+            .then(() => {
+              log(
+                `💰 Added initial balance: ${balance.amount} ${balance.asset}`
+              );
+            })
+            .catch((error) => {
+              log(`❌ Error adding initial balance: ${error.message}`);
+            });
+        });
+
+        // Reload balances after adding initial ones
+        setTimeout(() => loadUserBalances(userId), 1000);
+      }
+
+      // Quick Order Creation
+      function createQuickOrder() {
+        if (!currentUser) {
+          alert("Please load a user first");
+          return;
+        }
+
+        const symbol = document.getElementById("orderSymbol").value;
+        const side = document.getElementById("orderSide").value;
+        const type = document.getElementById("orderType").value;
+        const quantity = parseFloat(
+          document.getElementById("orderQuantity").value
+        );
+        const price =
+          parseFloat(document.getElementById("orderPrice").value) || 0;
+        const leverage =
+          parseFloat(document.getElementById("orderLeverage").value) || 1;
+        const takeProfit =
+          parseFloat(document.getElementById("orderTakeProfit").value) || 0;
+        const stopLoss =
+          parseFloat(document.getElementById("orderStopLoss").value) || 0;
+
+        if (isNaN(quantity) || quantity <= 0) {
+          alert("Please enter a valid quantity");
+          return;
+        }
+
+        if (type === "limit" && (!price || price <= 0)) {
+          alert("Please enter a valid price for limit orders");
+          return;
+        }
+
+        const orderData = {
+          symbol: symbol,
+          side: side,
+          type: type,
+          quantity: quantity,
+          leverage: leverage,
+          user_id: currentUser.id,
+        };
+
+        if (price > 0) {
+          orderData.price = price;
+        }
+        if (takeProfit > 0) {
+          orderData.take_profit = takeProfit;
+        }
+        if (stopLoss > 0) {
+          orderData.stop_loss = stopLoss;
+        }
+
+        fetch("http://localhost:8080/api/v1/orders", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(orderData),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.data) {
+              log(`📝 Order created successfully: ${data.data.id}`);
+              log(
+                `   ${side.toUpperCase()} ${quantity} ${symbol} ${
+                  type === "limit" ? `@ $${price}` : "(market)"
+                } [${leverage}x leverage]`
+              );
+              if (takeProfit > 0) log(`   TP: $${takeProfit}`);
+              if (stopLoss > 0) log(`   SL: $${stopLoss}`);
+
+              // Clear form
+              document.getElementById("orderQuantity").value = "";
+              document.getElementById("orderPrice").value = "";
+              document.getElementById("orderTakeProfit").value = "";
+              document.getElementById("orderStopLoss").value = "";
+
+              // Refresh order monitor if visible
+              if (document.getElementById("orders").innerHTML.trim() !== "") {
+                setTimeout(() => fetchOrderMonitor(), 500);
+              }
+
+              // Refresh balances
+              setTimeout(() => loadUserBalances(currentUser.id), 1000);
+            } else {
+              log(
+                `❌ Failed to create order: ${data.error || "Unknown error"}`
+              );
+              alert(`Failed to create order: ${data.error || "Unknown error"}`);
+            }
+          })
+          .catch((error) => {
+            log(`❌ Error creating order: ${error.message}`);
+            alert(`Error creating order: ${error.message}`);
+          });
+      }
+
+      // Auto-connect on page load
+      window.onload = function () {
+        log("🌟 WebSocket client ready");
+        log(
+          '💡 Click "Connect" to start receiving real-time prices from Binance!'
+        );
+        log("📋 Use Order Monitor to track your positions with real-time P&L!");
+        log("👤 Use User Management to create users and manage balances!");
+
+        // Auto-load testuser if it exists
+        setTimeout(() => {
+          const userId = document.getElementById("userId").value;
+          if (userId) {
+            loadUserInfo();
+          }
+        }, 500);
+      };
+    </script>
+  </body>
+</html>
